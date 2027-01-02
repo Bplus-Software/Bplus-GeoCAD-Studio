@@ -385,12 +385,15 @@ public final class Store {
             double[] row = new double[rr.length()]; for (int u = 0; u < rr.length(); u++) row[u] = rr.optDouble(u); l.hatchDefs.add(row); }
     }
 
+    /** org.json refuses NaN and infinity, and one degenerate number must not cost him the whole save. */
+    private static double fin(double v) { return Double.isFinite(v) ? v : 0; }
+
     private JSONObject toJson() throws Exception {
         JSONObject o = new JSONObject();
         JSONArray pa = new JSONArray();
         for (SPoint p : points) {
             JSONObject j = new JSONObject();
-            j.put("name", p.name).put("e", p.e).put("n", p.n).put("z", p.z).put("hz", p.hasZ).put("crs", p.crs).put("reached", p.reached).put("zs", p.zs).put("zg", p.zg).put("layer", p.layer == null ? "" : p.layer).put("code", p.code == null ? "" : p.code);
+            j.put("name", p.name).put("e", fin(p.e)).put("n", fin(p.n)).put("z", fin(p.z)).put("hz", p.hasZ).put("crs", p.crs).put("reached", p.reached).put("zs", p.zs).put("zg", p.zg).put("layer", p.layer == null ? "" : p.layer).put("code", p.code == null ? "" : p.code);
             if (p.pdId != 0) j.put("pdId", p.pdId);
             pa.put(j);
         }
@@ -398,7 +401,10 @@ public final class Store {
         for (SLine l : lines) {
             if (l == transientLine) continue;
             JSONObject j = new JSONObject(); JSONArray q = new JSONArray();
-            for (double[] d : l.pts) q.put(d.length > 2 ? new JSONArray().put(d[0]).put(d[1]).put(d[2]) : new JSONArray().put(d[0]).put(d[1]));
+            for (double[] d : l.pts) {
+                if (!Double.isFinite(d[0]) || !Double.isFinite(d[1])) continue;   // a degenerate vertex never blocks a save
+                q.put(d.length > 2 ? new JSONArray().put(d[0]).put(d[1]).put(fin(d[2])) : new JSONArray().put(d[0]).put(d[1]));
+            }
             j.put("crs", l.crs).put("layer", l.layer).put("closed", l.closed).put("p", q);
             if (l.pdId != 0) j.put("pdId", l.pdId);
             writeSourceLine(j,l.sourceName,l.sourceBoundary);
@@ -409,7 +415,7 @@ public final class Store {
             la.put(j);
         }
         JSONArray ta = new JSONArray();
-        for (SText t : texts) { JSONObject j = new JSONObject().put("crs", t.crs).put("layer", t.layer == null ? "" : t.layer).put("text", t.text).put("e", t.e).put("n", t.n).put("h", t.h);
+        for (SText t : texts) { JSONObject j = new JSONObject().put("crs", t.crs).put("layer", t.layer == null ? "" : t.layer).put("text", t.text).put("e", fin(t.e)).put("n", fin(t.n)).put("h", fin(t.h));
             if (t.color != 0) j.put("c", t.color); if (t.colorRgb != 0) j.put("crgb", t.colorRgb); ta.put(j); }
         JSONArray ya = new JSONArray();
         for (SLayout lo : layouts) { try { ya.put(new JSONObject().put("n", lo.name).put("w", lo.paperW).put("h", lo.paperH).put("p", lo.paperName == null ? "" : lo.paperName)); } catch (Exception ignored) { } }

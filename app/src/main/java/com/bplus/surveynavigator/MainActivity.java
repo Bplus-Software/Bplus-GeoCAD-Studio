@@ -3542,17 +3542,17 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
             if(entered.isEmpty()){name.setError(ui.t("Enter a project name", "أدخل اسم المشروع"));return;}
             save.setEnabled(false);cancel.setEnabled(false);d[0].setCancelable(false);
             new Thread(()->{
-                String made=null;
+                String made=null, why="";
                 try {
                     Store drawing=store.detachedDrawing(entered,crs);
                     CadImportData.populate(drawing,r,file,null,crs,false);
                     made=drawing.saveDetachedDrawing();
-                } catch(Exception e){made=null;}
-                final String newId=made;
+                } catch(Exception e){made=null;why=e.getMessage()==null?e.getClass().getSimpleName():e.getMessage();}
+                final String newId=made, reason=why;
                 runOnUiThread(()->{
                     if(isFinishing()||isDestroyed()||!d[0].isShowing())return;
                     if(newId!=null){d[0].dismiss();openImportedProject(newId,entered);}
-                    else {save.setEnabled(true);cancel.setEnabled(true);d[0].setCancelable(true);toast(ui.t("Could not save the drawing as a new project", "تعذر حفظ الرسم في مشروع جديد"));}
+                    else {save.setEnabled(true);cancel.setEnabled(true);d[0].setCancelable(true);toast(ui.t("Could not save the drawing as a new project: ", "تعذر حفظ الرسم في مشروع جديد: ") + reason);}
                 });
             },"cad-new-project").start();
         });
