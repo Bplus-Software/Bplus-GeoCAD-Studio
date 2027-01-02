@@ -2677,6 +2677,50 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
         return r;
     }
 
+    /** Everything in this project a SurPad project file cannot hold, named and counted
+        (points and plain polylines are all it stores; circles, arcs, hatches, revision
+        clouds and texts have no PD row we know of). Empty when nothing is left out. */
+    private String pdLeftOut(boolean withLines) {
+        int circles = 0, arcs = 0, hatches = 0, clouds = 0, others = 0;
+        if (withLines) for (Store.SLine l : store.lines) {
+            if (l.isPlain()) continue;
+            String k = l.kind == null ? "" : l.kind;
+            if ("C".equals(k)) circles++;
+            else if ("A".equals(k)) arcs++;
+            else if ("H".equals(k)) hatches++;
+            else if ("R".equals(k)) clouds++;
+            else others++;
+        }
+        int texts = store.texts.size();
+        StringBuilder b = new StringBuilder();
+        addLeftOut(b, circles, ui.t("circle", "دائرة"), ui.t("circles", "دوائر"));
+        addLeftOut(b, arcs, ui.t("arc", "قوس"), ui.t("arcs", "أقواس"));
+        addLeftOut(b, hatches, ui.t("hatch", "هاتش"), ui.t("hatches", "هاتش"));
+        addLeftOut(b, clouds, ui.t("revision cloud", "سحابة مراجعة"), ui.t("revision clouds", "سحابات مراجعة"));
+        addLeftOut(b, others, ui.t("other shape", "شكل آخر"), ui.t("other shapes", "أشكال أخرى"));
+        addLeftOut(b, texts, ui.t("text", "نص"), ui.t("texts", "نصوص"));
+        return b.toString();
+    }
+    private void addLeftOut(StringBuilder b, int n, String one, String many) {
+        if (n <= 0) return;
+        if (b.length() > 0) b.append(ui.t(", ", "، "));
+        b.append(n).append(' ').append(n == 1 ? one : many);
+    }
+
+    /** The PD export itself, after the omission notice (if any) was accepted. */
+    private void writePdExport(final ExportCfg c) {
+        final String fname = exportFileName(c);
+        try {
+            File tmp = new File(getCacheDir(), "surpad-export-" + System.currentTimeMillis() + ".pd");
+            EsurveyPd.fromCad(tmp, projectAsCad(c.crs, c.withPoints, c.withLines), c.crs.key);
+            byte[] data = java.nio.file.Files.readAllBytes(tmp.toPath());
+            tmp.delete();
+            saveBytes(data, "application/octet-stream", fname + ".pd");
+        } catch (Exception ex) {
+            toast(ui.t("Could not create the SurPad file: ", "تعذر إنشاء ملف SurPad: ") + ex.getMessage());
+        }
+    }
+
     private void doExport(final ExportCfg c) {
         if (exportBusy()) return;
         pendingBytes = null; pendingExport = null;
@@ -2691,15 +2735,18 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
         }
         if (pendingExport != null) { pendingName = fname; newFileDialog(); return; }
         if (c.format.equals("pd")) {   // a SurPad project file, written by the PD library on this project's CRS
-            try {
-                File tmp = new File(getCacheDir(), "surpad-export-" + System.currentTimeMillis() + ".pd");
-                EsurveyPd.fromCad(tmp, projectAsCad(c.crs, c.withPoints, c.withLines), c.crs.key);
-                byte[] data = java.nio.file.Files.readAllBytes(tmp.toPath());
-                tmp.delete();
-                saveBytes(data, "application/octet-stream", fname + ".pd");
-            } catch (Exception ex) {
-                toast(ui.t("Could not create the SurPad file: ", "تعذر إنشاء ملف SurPad: ") + ex.getMessage());
+            final String leftOut = pdLeftOut(c.withLines);
+            if (!leftOut.isEmpty()) {   // a field drawing must never lose shapes quietly
+                ui.dlg(this).setTitle(ui.t("Shapes a SurPad file cannot hold", "عناصر لا يقبلها ملف SurPad"))
+                    .setMessage(ui.t("A SurPad project holds points and polylines only. These will be left out: ", "مشروع SurPad يحفظ النقاط والخطوط فقط. سيتم تخطي: ")
+                        + leftOut
+                        + ui.t(". If you need them in the file, export DXF or DWG instead.", ". إن كنت تحتاج هذه العناصر في الملف، فصدّر بصيغة DXF أو DWG."))
+                    .setPositiveButton(ui.t("Continue", "متابعة"), (v, w) -> writePdExport(c))
+                    .setNegativeButton(ui.t("Cancel", "إلغاء"), null)
+                    .show();
+                return;
             }
+            writePdExport(c);
             return;
         }
         if (c.format.equals("dxf")) {   // Java writers: AC1018 (exact 24-bit color, default) or R12 (ACI only)
