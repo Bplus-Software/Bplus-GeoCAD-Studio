@@ -111,6 +111,8 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
         setTaskDescription(new android.app.ActivityManager.TaskDescription("B+ GeoCAD Studio"));
         store = new Store(this); ui = new Ui(this, store); kmzViewer = new KmzViewerUi(this);
         store.onProblem = k -> runOnUiThread(() -> problemNotice(k));
+        store.onRepaired = n -> runOnUiThread(() -> toast(ui.t("Repaired " + n + " degenerate values while saving (a dropped vertex or an invalid elevation). The original drawing stays the source of truth.",
+                "أُصلحت " + n + " قيمة تالفة أثناء الحفظ (رأس ساقط أو منسوب غير صالح). الرسم الأصلي يبقى المرجع.")));
         if (store.dirty && store.projects().isEmpty()) new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> problemNotice("save"), 900);
         if (store.badProject) { store.badProject = false; new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> problemNotice("bad"), 900); }
         Configuration.getInstance().setUserAgentValue(getPackageName() + "/" + BuildConfig.VERSION_NAME);

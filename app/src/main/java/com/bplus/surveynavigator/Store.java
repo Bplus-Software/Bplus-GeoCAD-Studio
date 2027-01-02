@@ -187,6 +187,7 @@ public final class Store {
             throw new IOException("Invalid new drawing project");
         String id; do { id = "p" + java.util.UUID.randomUUID(); } while (file(id).exists());
         write(file(id), toJson().toString());
+        noticeRepaired();
         return id;
     }
 
@@ -385,14 +386,24 @@ public final class Store {
             double[] row = new double[rr.length()]; for (int u = 0; u < rr.length(); u++) row[u] = rr.optDouble(u); l.hatchDefs.add(row); }
     }
 
-    /** org.json refuses NaN and infinity, and one degenerate number must not cost him the whole save. */
+    /** org.json refuses NaN and infinity, and one degenerate number must not cost him the whole save.
+        Every repair is counted so the app can say how many, instead of a repaired survey passing as faithful. */
     private static double fin(double v) { return Double.isFinite(v) ? v : 0; }
+    public int repaired;
+    public interface Repaired { void onRepaired(int count); }
+    public Repaired onRepaired;
+    private void noticeRepaired() {
+        Repaired r = onRepaired; int n = repaired;
+        if (n > 0 && r != null) try { r.onRepaired(n); } catch (RuntimeException ignored) { }
+    }
 
     private JSONObject toJson() throws Exception {
+        repaired = 0;
         JSONObject o = new JSONObject();
         JSONArray pa = new JSONArray();
         for (SPoint p : points) {
             JSONObject j = new JSONObject();
+            if (!Double.isFinite(p.e) || !Double.isFinite(p.n) || !Double.isFinite(p.z)) repaired++;
             j.put("name", p.name).put("e", fin(p.e)).put("n", fin(p.n)).put("z", fin(p.z)).put("hz", p.hasZ).put("crs", p.crs).put("reached", p.reached).put("zs", p.zs).put("zg", p.zg).put("layer", p.layer == null ? "" : p.layer).put("code", p.code == null ? "" : p.code);
             if (p.pdId != 0) j.put("pdId", p.pdId);
             pa.put(j);
@@ -402,7 +413,7 @@ public final class Store {
             if (l == transientLine) continue;
             JSONObject j = new JSONObject(); JSONArray q = new JSONArray();
             for (double[] d : l.pts) {
-                if (!Double.isFinite(d[0]) || !Double.isFinite(d[1])) continue;   // a degenerate vertex never blocks a save
+                if (!Double.isFinite(d[0]) || !Double.isFinite(d[1])) { repaired++; continue; }   // a degenerate vertex never blocks a save
                 q.put(d.length > 2 ? new JSONArray().put(d[0]).put(d[1]).put(fin(d[2])) : new JSONArray().put(d[0]).put(d[1]));
             }
             j.put("crs", l.crs).put("layer", l.layer).put("closed", l.closed).put("p", q);
@@ -453,6 +464,7 @@ public final class Store {
             if (pending.exists() && !pending.delete()) throw new IOException("Could not remove saved draft");
             prefs.edit().putString("cur", curId).apply();
             dirty = false;
+            noticeRepaired();
             return true;
         } catch (Exception ex) { problem("save"); return false; }
     }

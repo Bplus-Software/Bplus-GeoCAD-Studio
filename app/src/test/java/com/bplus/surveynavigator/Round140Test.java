@@ -139,4 +139,35 @@ public class Round140Test {
         assertNull("the save threw on a degenerate number: " + thrown, thrown);
         assertNotNull("the project was written", made);
     }
+
+    /** A repair must be counted and said out loud: a dropped vertex or a zeroed elevation is not a faithful import. */
+    @Test public void repairsAreCountedAndReported() throws Exception {
+        Crs crs = Crs.fromKey("UTM:38");
+        Store d = a.store.detachedDrawing("Repairs", crs);
+        Store.SPoint p = new Store.SPoint(); p.name = "1"; p.e = 530000; p.n = 2367000; p.z = Double.NaN; p.hasZ = true; p.crs = "UTM:38"; d.points.add(p);
+        Store.SLine l = new Store.SLine(); l.crs = "UTM:38"; l.layer = "0";
+        l.pts.add(new double[]{530000, 2367000}); l.pts.add(new double[]{Double.NaN, 2367010}); l.pts.add(new double[]{530010, 2367010});
+        d.lines.add(l);
+        final int[] told = {-1};
+        d.onRepaired = n -> told[0] = n;
+        String made = d.saveDetachedDrawing();
+        assertNotNull("the project was written", made);
+        assertEquals("the elevation and the vertex are both counted", 2, d.repaired);
+        assertEquals("and the app is told the count", 2, told[0]);
+    }
+
+    /** A clean drawing reports nothing at all. */
+    @Test public void aCleanSaveReportsNoRepairs() throws Exception {
+        Crs crs = Crs.fromKey("UTM:38");
+        Store d = a.store.detachedDrawing("Clean", crs);
+        Store.SPoint p = new Store.SPoint(); p.name = "1"; p.e = 530000; p.n = 2367000; p.z = 75; p.hasZ = true; p.crs = "UTM:38"; d.points.add(p);
+        Store.SLine l = new Store.SLine(); l.crs = "UTM:38"; l.layer = "0";
+        l.pts.add(new double[]{530000, 2367000}); l.pts.add(new double[]{530010, 2367010});
+        d.lines.add(l);
+        final int[] told = {-1};
+        d.onRepaired = n -> told[0] = n;
+        assertNotNull(d.saveDetachedDrawing());
+        assertEquals("nothing repaired", 0, d.repaired);
+        assertEquals("and nothing said", -1, told[0]);
+    }
 }
