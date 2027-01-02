@@ -2619,7 +2619,7 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
                 for (int i = 0; i < 3; i++) { final int k = i; vs.addView(chipView(vn[i], c.ver == vv[k], v -> { c.ver = vv[k]; draw[0].run(); })); }
             }
             body.addView(vs);
-            if (c.format.equals("pd")) body.addView(ui.label(ui.t("SurPad project (.PD). Circles, arcs and hatches have no SurPad equivalent and are left out. The file stores no coordinate system: the one below is used for the conversion.", "مشروع SurPad (.PD). الدوائر والأقواس والهاتش ليس لها مقابل في SurPad فتُترك. الملف لا يخزن نظام إحداثيات: المستخدم أدناه هو الذي يُحوَّل به."), 12, ui.sub, false), ui.lp(-1, -2, 0, 0, 0, 8));
+            if (c.format.equals("pd")) body.addView(ui.label(ui.t("SurPad project (.PD). Points and polylines; circles, arcs, clouds and hatch boundaries travel as polylines, and free texts are left out (you are told how many before it is written). The file stores no coordinate system: the one below is used for the conversion.", "مشروع SurPad (.PD). نقاط وخطوط؛ الدوائر والأقواس والسحابات وحدود الهاتش تنتقل كخطوط، والنصوص الحرة تُترك (ويُذكر عددها قبل الكتابة). الملف لا يخزن نظام إحداثيات: المستخدم أدناه هو الذي يُحوَّل به."), 12, ui.sub, false), ui.lp(-1, -2, 0, 0, 0, 8));
             if (!c.format.equals("pd")) body.addView(ui.label(c.format.equals("dwg")
                     ? ui.t("2000 opens in DWG FastView. 2010 and 2018 are experimental, not tested in AutoCAD.", "2000 يُفتح في DWG FastView. إصدارا 2010 و2018 تجريبيان ولم يُختبرا في أوتوكاد.")
                     : (c.ver == -1
@@ -3075,7 +3075,7 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
                     runOnUiThread(() -> { if (pr.lines.isEmpty()) toast(ui.t("No vector lines found in this PDF", "لم يُعثر على خطوط متجهة في هذا الملف")); else cadSheet(pr, pn, pkb, destinationProject); });
                     return;
                 }
-                String text = new String(bytes, "UTF-8");
+                String text = IncomingCad.decode(bytes);
                 Importer.Result r;
                 if (lower.endsWith(".dxf")) r = Importer.parseDxf(IncomingCad.removeBom(text));
                 else if (lower.endsWith(".gsi") || Importer.looksLikeGsi(text)) r = Importer.parseGsi(text);
@@ -3141,7 +3141,7 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
                 if (kind == IncomingCad.Kind.DWG) {
                     runOnUiThread(() -> { if (!isFinishing() && !isDestroyed()) dwgChooser(bytes, nm, incomingKilobytes(bytes), destinationProject); });
                 } else if (kind == IncomingCad.Kind.ASCII_DXF) {
-                    Importer.Result r = Importer.parseDxf(IncomingCad.removeBom(new String(bytes, java.nio.charset.StandardCharsets.UTF_8)));
+                    Importer.Result r = Importer.parseDxf(IncomingCad.decode(bytes));
                     runOnUiThread(() -> { if (!isFinishing() && !isDestroyed()) dxfDestinationSheet(r, nm, incomingKilobytes(bytes), destinationProject); });
                 } else {
                     runOnUiThread(() -> { if (!isFinishing() && !isDestroyed()) openedFromOutside(bytes, nm, destinationProject); });
@@ -3367,7 +3367,7 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
             if (pr.lines.isEmpty()) toast(ui.t("No vector lines found in this PDF", "لم يُعثر على خطوط متجهة في هذا الملف")); else cadSheet(pr, name, kb, destinationProject);
             return;
         }
-        final String text = IncomingCad.removeBom(new String(bytes, java.nio.charset.StandardCharsets.UTF_8));
+        final String text = IncomingCad.decode(bytes);
         if (lower.endsWith(".dxf") || text.startsWith("  0\nSECTION") || text.startsWith("0\r\nSECTION") || text.startsWith("  0\r\nSECTION") || text.startsWith("0\nSECTION")) {
             final Importer.Result r = Importer.parseDxf(text);
             dxfDestinationSheet(r, name, kb, destinationProject);
@@ -4421,9 +4421,11 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
             }
             stripEdgeDividers(body);   // a divider under the last row read as a thick stray line (Basem, Jan 1)
             cardBox.addView(body, ui.lp(-1, -2, 0, 4, 0, 4));
-            final String key = "secOpen" + i;
-            boolean open = store.prefs.getBoolean(key, false);
+            // the state belongs to the section itself, not to its position: a card that appears or disappears (a SurPad
+            // row, an empty-section row) must not shuffle every other section's open state (Basem, Jan 3)
             final String title = head.getText().toString().replace("\u2002", "").replace("\u25b8", "").replace("\u25be", "").replace("\u25c2", "").replace("\u25bc", "").trim();
+            final String key = "secOpen:" + title;
+            boolean open = store.prefs.getBoolean(key, store.prefs.getBoolean("secOpen" + i, false));
             // a clean chevron icon with a gap before it, turning down when the section is open (Basem, Dec 31)
             cardBox.removeView(head);
             final LinearLayout headRow = ui.hbox(); headRow.setGravity(Gravity.CENTER_VERTICAL);

@@ -56,4 +56,29 @@ final class IncomingCad {
     }
 
     static String removeBom(String text) { return text.startsWith("\uFEFF") ? text.substring(1) : text; }
+
+    /** DXF text is not always UTF-8: the file declares its own codepage in the header. Read that declaration from the
+        raw bytes and decode with it, so a drawing saved on a Chinese or Arabic Windows machine keeps its labels
+        (Basem, Jan 3: his files declare ANSI_936). Anything undeclared or unsupported stays UTF-8. */
+    static String decode(byte[] bytes) {
+        String head = new String(bytes, 0, Math.min(bytes.length, 4096), StandardCharsets.ISO_8859_1);
+        String cs = null;
+        int at = head.indexOf("$DWGCODEPAGE");
+        if (at >= 0) {
+            String[] lines = head.substring(at, Math.min(head.length(), at + 200)).split("\r\n|\n|\r", -1);
+            for (int i = 0; i + 1 < lines.length; i++) {
+                if (!lines[i].trim().equals("3")) continue;
+                String v = lines[i + 1].trim().toUpperCase(java.util.Locale.ROOT);
+                if (v.contains("936")) cs = "GBK";
+                else if (v.contains("1256")) cs = "windows-1256";
+                else if (v.contains("1251")) cs = "windows-1251";
+                else if (v.contains("1252")) cs = "windows-1252";
+                break;
+            }
+        }
+        if (cs != null) {
+            try { return removeBom(new String(bytes, cs)); } catch (java.io.UnsupportedEncodingException ignored) { }
+        }
+        return removeBom(new String(bytes, StandardCharsets.UTF_8));
+    }
 }

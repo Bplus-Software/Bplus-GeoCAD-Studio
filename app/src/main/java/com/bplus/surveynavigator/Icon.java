@@ -105,9 +105,11 @@ public final class Icon extends View {
         P.put("arcr", "M5 18 A7 7 0 0 1 19 18 " + c(5, 18, 1.4) + c(19, 18, 1.4) + "M12 18 L12 11 " + c(12, 18, 1.1));   // two end points + the radius line: the arc that is drawn from them (Basem, Dec 29)
         P.put("cloud", "M7 18 a4 4 0 1 1 0.6 -7.96 A5.5 5.5 0 0 1 18 8.5 a4.2 4.2 0 0 1 -1 9.5 Z");
         P.put("pd_dot", c(12, 12, 1.7));
-        P.put("pd_xc", c(12, 12, 7) + "M7.05 7.05 L16.95 16.95 M16.95 7.05 L7.05 16.95");
-        P.put("pd_pc", c(12, 12, 7) + "M5 12H19 M12 5V19");
-        P.put("pd_cdot", c(12, 12, 7) + c(12, 12, 1.4));
+        // the arms run past the circle on purpose (his point-style spec); the circle is smaller so the arms still
+        // fit inside the 24-unit box and the button never clips them (Basem, Jan 3)
+        P.put("pd_xc", c(12, 12, 6) + "M4.5 4.5 L19.5 19.5 M19.5 4.5 L4.5 19.5");
+        P.put("pd_pc", c(12, 12, 6) + "M4.5 12H19.5 M12 4.5V19.5");
+        P.put("pd_cdot", c(12, 12, 6) + c(12, 12, 1.4));
     }
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private Path path;
