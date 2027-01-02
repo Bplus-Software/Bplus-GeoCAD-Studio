@@ -79,6 +79,8 @@ public final class Importer {
         public int skipped;
         // Original-document association belongs to this parsed drawing, not to a global picker field.
         String originalUri = "";
+        /** Layer name -> 0xRRGGBB, filled by the app before a SurPad export so layers keep their colour. */
+        public java.util.Map<String, Integer> layerArgb = new java.util.LinkedHashMap<>();
         final List<KmzFeature> kmzFeatures = new ArrayList<>();
     }
 
@@ -399,6 +401,7 @@ public final class Importer {
             Txt x = new Txt(); x.e = (Double) t[0]; x.n = (Double) t[1]; x.text = c; x.layer = (String) t[3]; x.h = (Double) t[4]; x.color = (Integer) t[5]; x.colorRgb = (Integer) t[6]; r.texts.add(x);
         }
         matchNames(r, nameRadius(r));
+        matchCodes(r, nameRadius(r));
         return r;
     }
 
@@ -538,6 +541,51 @@ public final class Importer {
         for (int ti = 0; ti < r.texts.size(); ti++) if (!tu[ti]) rest.add(r.texts.get(ti));
         r.texts = rest;
         return named;
+    }
+
+    /** True when a layer is where a drawing keeps the point codes ("Code", "CODE", "codes", "كود"). */
+    static boolean codeLayer(String layer) {
+        if (layer == null) return false;
+        String l = layer.trim().toLowerCase(java.util.Locale.ROOT);
+        return l.contains("code") || l.equals("كود") || l.contains("رمز");
+    }
+
+    /** Gives each point the code drawn next to it: the nearest text on a code layer, within the label radius,
+        and only when the point has no code of its own. A matched text leaves r.texts, the same way a name label does
+        (Basem, Jan 3: his points carry their codes as a second text next to the name). Returns how many were set. */
+    public static int matchCodes(Result r, double radius) {
+        List<Txt> codeTexts = new ArrayList<>();
+        for (Txt t : r.texts) if (codeLayer(t.layer) && t.text != null && !t.text.trim().isEmpty()) codeTexts.add(t);
+        if (codeTexts.isEmpty() || r.points.isEmpty()) return 0;
+        List<double[]> pairs = new ArrayList<>();   // {dist, pi, ti}
+        for (int pi = 0; pi < r.points.size(); pi++) {
+            Pt p = r.points.get(pi);
+            if (p.code != null && !p.code.trim().isEmpty()) continue;
+            for (int ti = 0; ti < codeTexts.size(); ti++) {
+                Txt t = codeTexts.get(ti);
+                double d = Math.hypot(p.e - t.e, p.n - t.n);
+                if (d <= radius) pairs.add(new double[]{d, pi, ti});
+            }
+        }
+        pairs.sort((x, y) -> Double.compare(x[0], y[0]));
+        boolean[] pu = new boolean[r.points.size()], tu = new boolean[codeTexts.size()];
+        int set = 0;
+        for (double[] q : pairs) {
+            int pi = (int) q[1], ti = (int) q[2];
+            if (pu[pi] || tu[ti]) continue;
+            pu[pi] = tu[ti] = true;
+            r.points.get(pi).code = codeTexts.get(ti).text.trim();
+            set++;
+        }
+        if (set > 0) {
+            List<Txt> rest = new ArrayList<>();
+            for (int ti = 0; ti < codeTexts.size(); ti++) if (!tu[ti]) rest.add(codeTexts.get(ti));
+            List<Txt> keep = new ArrayList<>();
+            for (Txt t : r.texts) if (!codeLayer(t.layer)) keep.add(t);
+            keep.addAll(rest);
+            r.texts = keep;
+        }
+        return set;
     }
 
     /** max(1 m, 6 x median label height) in file units for projected files - the name label of a point can sit well off the mark (approved Dec 10); about 2 m in degrees when the numbers look like longitude/latitude. */

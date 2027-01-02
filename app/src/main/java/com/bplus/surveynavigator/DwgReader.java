@@ -177,6 +177,7 @@ public final class DwgReader {
             } catch (RuntimeException e) { o.r.skipped++; }
         }
         o.namedCount = matchNames(o.r, Importer.nameRadius(o.r));   // max(1 m, 6 x median label height), approved Dec 10
+        Importer.matchCodes(o.r, Importer.nameRadius(o.r));           // the code drawn beside the name (Jan 3)
         o.pointCount = o.r.points.size(); o.lineCount = o.r.lines.size();
         return o;
     }

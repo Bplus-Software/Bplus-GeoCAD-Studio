@@ -2669,6 +2669,11 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
             q.hz = p.hasZ; q.layer = p.layer == null ? "" : p.layer; q.code = p.code == null ? "" : p.code;
             r.points.add(q);
         }
+        for (Store.SLayer ly : store.layers) {
+            if (ly.name == null || ly.name.isEmpty()) continue;
+            int rgb = ly.colorRgb != 0 ? (ly.colorRgb & 0xFFFFFF) : (ly.color != 0 ? (Aci.rgb(ly.color, false) & 0xFFFFFF) : 0);
+            if (rgb != 0) r.layerArgb.put(ly.name, rgb);
+        }
         if (withLines) for (Store.SLine l : store.lines) {
             // a SurPad project holds points and plain polylines, so a curve travels as the polyline that follows it
             // (Basem, Jan 2: the shape must be in the file, not missing from it)
@@ -2676,6 +2681,7 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
             if (shape == null || shape.length < 2) continue;
             Importer.Line line = new Importer.Line();
             line.layer = l.layer == null ? "" : l.layer;
+            line.color = l.color; line.colorRgb = l.colorRgb;   // a line keeps its own colour in SurPad (Jan 3)
             line.closed = l.closed || l.isCircle() || l.isCloud() || l.isHatch();
             for (double[] p : shape) line.pts.add(new double[]{p[0], p[1], p.length > 2 ? p[2] : 0});
             r.lines.add(line);

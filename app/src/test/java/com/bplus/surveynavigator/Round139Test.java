@@ -98,7 +98,8 @@ public class Round139Test {
         System.out.println("DXF FIRST POINT=" + r.points.get(0).name + " " + r.points.get(0).e + "," + r.points.get(0).n + " z=" + r.points.get(0).z);
         assertEquals("152 points", 152, r.points.size());
         assertEquals("30 polylines", 30, r.lines.size());
-        assertEquals("272 free texts (the 152 on layer Name become point names)", 272, r.texts.size());
+        assertEquals("120 free texts (Name becomes the point name, Code becomes the point code)", 120, r.texts.size());
+        assertEquals("every point takes its code from the Code layer", "SPH", r.points.get(0).code);
         for (Importer.Line l : r.lines) assertTrue("every entity is a plain polyline", l.kind == null || l.kind.isEmpty());
     }
 
@@ -130,7 +131,8 @@ public class Round139Test {
         System.out.println("STORE points=" + a.store.points.size() + " lines=" + a.store.lines.size() + " texts=" + a.store.texts.size());
         assertEquals("all 152 points are in the project", 152, a.store.points.size());
         assertEquals("all 30 polylines are in the project", 30, a.store.lines.size());
-        assertEquals("all 272 free texts are in the project", 272, a.store.texts.size());
+        assertEquals("the 120 free texts are in the project", 120, a.store.texts.size());
+        assertEquals("with the code on the point", "SPH", a.store.points.get(0).code);
         assertEquals("grid east of the first point", 530513.972, a.store.points.get(0).e, 0.01);
         assertEquals("its height", 74.695, a.store.points.get(0).z, 0.01);
         assertEquals("its name", "1", a.store.points.get(0).name);
@@ -164,7 +166,7 @@ public class Round139Test {
         ex.setAccessible(true); ex.invoke(a, c); layout();
         String notice = text();
         System.out.println("PD NOTICE: " + notice);
-        assertTrue("the notice names the 272 free texts: " + notice, notice.contains("272 texts"));
+        assertTrue("the notice names the 120 free texts: " + notice, notice.contains("120 texts"));
         assertFalse("no shape kind is listed as lost: " + notice, notice.contains("1 circle") || notice.contains("1 arc") || notice.contains("1 hatch"));
         shotView(ShadowDialog.getLatestDialog().getWindow().getDecorView(), "round139-pd-omission-this-file");
         View ok = btn("Continue"); assertNotNull("continue", ok); ok.performClick(); layout();
@@ -181,7 +183,7 @@ public class Round139Test {
         List<Store.SPoint> pts = EsurveyPd.toSPoints(back, "UTM:38");
         assertEquals("grid survives", 530513.972, pts.get(0).e, 0.01);
         assertEquals("names survive", "1", pts.get(0).name);
-        assertEquals("the code column holds the layer name when the drawing carries codes as text labels (known gap)", "SurveyPoint", pts.get(0).code);
+        assertEquals("the code column carries the drawing's own code", "SPH", pts.get(0).code);
         List<Store.SLine> lines = EsurveyPd.toSLines(back, "UTM:38");
         assertTrue("all 30 come back closed", lines.get(0).closed);
     }

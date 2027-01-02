@@ -119,6 +119,12 @@ public final class EsurveyPd {
         in SurPad before relying on it (see README). */
     public static void createProject(File out, List<EsurveyPdCore.PdPoint> pts,
                                      List<EsurveyPdCore.PdLine> lines) {
+        createProject(out, pts, lines, null);
+    }
+
+    /** Layers travel with their own colour, and every entity keeps the colour it had in the drawing. */
+    public static void createProject(File out, List<EsurveyPdCore.PdPoint> pts,
+                                     List<EsurveyPdCore.PdLine> lines, List<EsurveyPdCore.PdLayer> layers) {
         if (out.exists()) out.delete();
         SQLiteDatabase db = SQLiteDatabase.openOrCreateDatabase(out, null);
         try {
@@ -132,10 +138,19 @@ public final class EsurveyPd {
             try { db.execSQL("DELETE FROM android_metadata"); } catch (Exception ignored) { }
             ContentValues meta = new ContentValues(); meta.put("locale", "en_US");
             db.insert("android_metadata", null, meta);
-            ContentValues layer = new ContentValues();
-            layer.put("ID", 1); layer.put("LayerName", "0"); layer.put("LayerColor", -16777216);
-            layer.put("Visible", 1); layer.put("Selectable", 1); layer.put("LineStyle", 1);
-            db.insert("CadLayerTable", null, layer);
+            boolean haveLayers = layers != null && !layers.isEmpty();
+            if (!haveLayers) {
+                ContentValues layer = new ContentValues();
+                layer.put("ID", 1); layer.put("LayerName", "0"); layer.put("LayerColor", -16777216);
+                layer.put("Visible", 1); layer.put("Selectable", 1); layer.put("LineStyle", 1);
+                db.insert("CadLayerTable", null, layer);
+            } else for (EsurveyPdCore.PdLayer ly : layers) {
+                ContentValues layer = new ContentValues();
+                layer.put("ID", ly.id); layer.put("LayerName", ly.name); layer.put("LayerColor", ly.color);
+                layer.put("Visible", ly.visible ? 1 : 0); layer.put("Selectable", ly.selectable ? 1 : 0);
+                layer.put("LineStyle", ly.lineStyle);
+                db.insertOrThrow("CadLayerTable", null, layer);
+            }
             long id = 1;
             for (EsurveyPdCore.PdPoint p : pts) {
                 ContentValues v = new ContentValues();
@@ -156,7 +171,8 @@ public final class EsurveyPd {
             }
             for (EsurveyPdCore.PdLine l : lines) {
                 ContentValues v = new ContentValues();
-                v.put("LayerID", 1); v.put("EntityType", 2); v.put("EntityColor", l.color);
+                v.put("LayerID", haveLayers ? (l.layerId > 0 ? l.layerId : layers.get(0).id) : 1);
+                v.put("EntityType", 2); v.put("EntityColor", l.color);
                 v.put("ValueDetails", EsurveyPdCore.encodeVerts(l.verts, (byte) 1));
                 v.put("CodeName", l.codeName); v.put("CodeId", "");
                 v.put("AutoToLineFinish", 0); v.put("SaveByCoorsysChange", 1);
@@ -253,11 +269,28 @@ public final class EsurveyPd {
             double[] ll = crs.toLatLon(q.e, q.n); p.lat = ll[0]; p.lon = ll[1];
             pts.add(p);
         }
+        List<EsurveyPdCore.PdLayer> layers = new ArrayList<>();
+        java.util.Map<String, EsurveyPdCore.PdLayer> layerByName = new java.util.LinkedHashMap<>();
         List<EsurveyPdCore.PdLine> lines = new ArrayList<>();
         for (Importer.Line q : cad.lines) {
             if (q.kind != null && !q.kind.isEmpty()) continue; // circles/arcs/hatch: no PD equivalent known
             EsurveyPdCore.PdLine l = new EsurveyPdCore.PdLine();
             l.codeName = q.layer == null ? "" : q.layer;
+            // colour: the entity's own true colour, else its ACI index, else the layer's colour (Jan 3)
+            Integer layerRgb = q.layer == null ? null : cad.layerArgb.get(q.layer);
+            int argb = q.colorRgb != 0 ? (0xFF000000 | (q.colorRgb & 0xFFFFFF))
+                    : q.color != 0 ? Aci.rgb(q.color, false)
+                    : layerRgb != null && layerRgb != 0 ? (0xFF000000 | (layerRgb & 0xFFFFFF)) : 0xFF000000;
+            l.color = argb;
+            String ln = q.layer == null || q.layer.isEmpty() ? "0" : q.layer;
+            EsurveyPdCore.PdLayer ly = layerByName.get(ln);
+            if (ly == null) {
+                ly = new EsurveyPdCore.PdLayer();
+                ly.id = layers.size() + 1; ly.name = ln;
+                ly.color = layerRgb != null && layerRgb != 0 ? (0xFF000000 | (layerRgb & 0xFFFFFF)) : argb;
+                layers.add(ly); layerByName.put(ln, ly);
+            }
+            l.layerId = ly.id;
             for (double[] en : q.pts) {
                 double[] ll = crs.toLatLon(en[0], en[1]);
                 l.verts.add(new double[]{ll[0], ll[1], en.length > 2 ? en[2] : 0});
@@ -265,7 +298,7 @@ public final class EsurveyPd {
             if (q.closed && l.verts.size() > 1) l.verts.add(l.verts.get(0).clone());
             if (l.verts.size() >= 2) lines.add(l);
         }
-        createProject(out, pts, lines);
+        createProject(out, pts, lines, layers);
     }
 
     /** Push the app's edits back into a COPY of the SurPad file: only the rows whose values actually changed are
