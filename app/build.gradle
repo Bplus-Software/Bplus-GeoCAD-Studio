@@ -28,4 +28,7 @@ dependencies {
     testImplementation 'org.robolectric:robolectric:4.11.1'
 }
 tasks.withType(JavaCompile) { options.encoding = 'UTF-8' }
-tasks.withType(Test) { maxHeapSize = '800m'; maxParallelForks = 1; forkEvery = 1 }
+tasks.withType(Test) { maxHeapSize = '800m'; maxParallelForks = 1; forkEvery = 1
+    // -Dshots=<dir> and -Ddxf=<file> reach the test JVM
+    ['shots', 'dxf'].each { k -> if (System.getProperty(k) != null) systemProperty k, System.getProperty(k) }
+}

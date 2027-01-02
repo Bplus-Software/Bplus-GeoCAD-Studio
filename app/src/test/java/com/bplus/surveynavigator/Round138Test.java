@@ -60,7 +60,7 @@ public class Round138Test {
         for (double[] c : new double[][]{{529010, 2364910}, {529020, 2364910}, {529020, 2364920}, {529010, 2364920}}) circle.pts.add(new double[]{c[0], c[1], 10});
         a.store.lines.add(circle);
         Store.SLine arc = new Store.SLine(); arc.crs = "UTM:38"; arc.layer = "ROAD"; arc.kind = "A"; arc.param = 12;
-        for (double[] c : new double[][]{{529000, 2364950}, {529020, 2364950}, {529040, 2364950}}) arc.pts.add(new double[]{c[0], c[1], 10});
+        for (double[] c : new double[][]{{529000, 2364950}, {529020, 2364960}, {529040, 2364950}}) arc.pts.add(new double[]{c[0], c[1], 10});
         a.store.lines.add(arc);
         Store.SLine hatch = new Store.SLine(); hatch.crs = "UTM:38"; hatch.layer = "FILL"; hatch.closed = true; hatch.kind = "H";
         for (double[] c : new double[][]{{529000, 2364900}, {529030, 2364900}, {529030, 2364930}}) hatch.pts.add(new double[]{c[0], c[1], 10});
@@ -105,12 +105,12 @@ public class Round138Test {
 
         String text = latestText();
         assertTrue("the notice is on screen: " + text, text.contains("will be left out"));
-        assertTrue("the circle is named: " + text, text.contains("1 circle"));
-        assertTrue("the arc is named: " + text, text.contains("1 arc"));
-        assertTrue("the hatch is named: " + text, text.contains("1 hatch"));
-        assertTrue("the revision cloud is named: " + text, text.contains("1 revision cloud"));
-        assertTrue("the texts are named: " + text, text.contains("2 texts"));
+        assertTrue("the free texts are named: " + text, text.contains("2 texts"));
+        assertTrue("it says point names travel in the point table: " + text, text.contains("Point names travel in the point table"));
         assertTrue("it points at DXF/DWG instead: " + text, text.contains("DXF or DWG"));
+        assertFalse("circles now travel as polylines, so they are not listed: " + text, text.contains("1 circle"));
+        assertFalse("nor arcs: " + text, text.contains("1 arc"));
+        assertFalse("nor hatches: " + text, text.contains("1 hatch"));
         assertNull("nothing is written before he agrees", pendingBytes(a));
 
         View ok = latestButton("Continue"); assertNotNull("a continue button", ok); ok.performClick(); idle();
@@ -119,11 +119,31 @@ public class Round138Test {
         File out = new File(cache(), "mixed-export.pd");
         java.nio.file.Files.write(out.toPath(), data);
         EsurveyPd.Project back = EsurveyPd.read(out);
-        assertEquals("the point and the polyline are in the file", 1, back.points.size());
-        assertEquals("and only the plain polyline", 1, back.lines.size());
+        assertEquals("the point is in the file", 1, back.points.size());
+        assertEquals("and every shape travels as a polyline: polyline, circle, arc, hatch boundary, cloud", 5, back.lines.size());
         List<Store.SLine> lines = EsurveyPd.toSLines(back, "UTM:38");
-        assertEquals("what came back is the polyline, not a circle or a hatch", "WALL", lines.get(0).layer);
-        assertEquals("with its three vertices", 3, lines.get(0).pts.size());
+        assertEquals("the plain polyline keeps its layer and vertices", "WALL", lines.get(0).layer);
+        assertEquals(3, lines.get(0).pts.size());
+        // the circle is sampled around its centre and comes back closed
+        Store.SLine circ = lines.get(1);
+        assertEquals("the circle's layer", "TREE", circ.layer);
+        assertTrue("it is closed: " + circ.pts.size(), circ.closed);
+        assertTrue("sampled around the circle: " + circ.pts.size(), circ.pts.size() >= 72);
+        double cx = 0, cy = 0; for (double[] v : circ.pts) { cx += v[0]; cy += v[1]; }
+        cx /= circ.pts.size(); cy /= circ.pts.size();
+        assertEquals("its centre east", 529010.0, cx, 0.5);
+        assertEquals("its centre north", 2364910.0, cy, 0.5);
+        for (double[] v : circ.pts) assertEquals("every vertex sits on the 5 m radius", 5.0, Math.hypot(v[0] - 529010, v[1] - 2364910), 0.01);
+        // the arc follows its curve rather than the straight chord
+        Store.SLine arcOut = lines.get(2);
+        assertEquals("the arc's layer", "ROAD", arcOut.layer);
+        assertTrue("the arc is sampled: " + arcOut.pts.size(), arcOut.pts.size() > 8);
+        // the hatch travels as its boundary ring
+        Store.SLine hatchOut = lines.get(3);
+        assertTrue("the hatch boundary is closed", hatchOut.closed);
+        assertEquals("with its ring", 3, hatchOut.pts.size());
+        // the revision cloud keeps its bulge
+        assertTrue("the cloud is sampled: " + lines.get(4).pts.size(), lines.get(4).pts.size() > 3);
     }
 
     @Test public void cancelWritesNothing() throws Exception {

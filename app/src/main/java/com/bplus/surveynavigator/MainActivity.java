@@ -2668,10 +2668,14 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
             r.points.add(q);
         }
         if (withLines) for (Store.SLine l : store.lines) {
-            if (!l.isPlain() || l.pts.size() < 2) continue;   // a PD project holds polylines only
+            // a SurPad project holds points and plain polylines, so a curve travels as the polyline that follows it
+            // (Basem, Jan 2: the shape must be in the file, not missing from it)
+            double[][] shape = pdPolyline(l);
+            if (shape == null || shape.length < 2) continue;
             Importer.Line line = new Importer.Line();
-            line.layer = l.layer == null ? "" : l.layer; line.closed = l.closed;
-            for (double[] p : l.pts) line.pts.add(new double[]{p[0], p[1], p.length > 2 ? p[2] : 0});
+            line.layer = l.layer == null ? "" : l.layer;
+            line.closed = l.closed || l.isCircle() || l.isCloud() || l.isHatch();
+            for (double[] p : shape) line.pts.add(new double[]{p[0], p[1], p.length > 2 ? p[2] : 0});
             r.lines.add(line);
         }
         return r;
@@ -2683,7 +2687,7 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
     private String pdLeftOut(boolean withLines) {
         int circles = 0, arcs = 0, hatches = 0, clouds = 0, others = 0;
         if (withLines) for (Store.SLine l : store.lines) {
-            if (l.isPlain()) continue;
+            if (pdPolyline(l) != null) continue;   // it travels as a polyline, so nothing is lost
             String k = l.kind == null ? "" : l.kind;
             if ("C".equals(k)) circles++;
             else if ("A".equals(k)) arcs++;
@@ -2721,6 +2725,35 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
         }
     }
 
+    /** The grid polyline a stored shape becomes in a SurPad project: circles and arcs are sampled along the
+        curve, a revision cloud and a hatch travel as their boundary ring. Null when nothing usable is there. */
+    private static double[][] pdPolyline(Store.SLine l) {
+        if (l.pts.size() < 2 && !l.isCircle()) return null;
+        if (l.isPlain() || l.isLeader()) return l.pts.toArray(new double[0][]);
+        if (l.isCircle()) {
+            if (l.pts.isEmpty() || !Double.isFinite(l.param) || l.param <= 0) return null;
+            double[] c = l.pts.get(0);
+            int n = 72;
+            double[][] out = new double[n + 1][];
+            for (int i = 0; i <= n; i++) {
+                double a = i * Math.PI * 2 / n;
+                out[i] = new double[]{c[0] + l.param * Math.cos(a), c[1] + l.param * Math.sin(a), c.length > 2 ? c[2] : 0};
+            }
+            return out;
+        }
+        if (l.isArc() && l.pts.size() >= 3) {
+            double[] a = l.pts.get(0), m = l.pts.get(1), b = l.pts.get(2);
+            List<double[]> t = DrawGeo.arcTessellate(a[0], a[1], m[0], m[1], b[0], b[1]);
+            return t.toArray(new double[0][]);
+        }
+        if (l.isCloud()) {
+            List<double[]> t = DrawGeo.cloudTessellate(l.pts, l.param != 0 ? l.param : DrawGeo.CLOUD_BULGE);
+            return t.toArray(new double[0][]);
+        }
+        if (l.isHatch()) return l.pts.toArray(new double[0][]);   // its boundary; the fill pattern has no PD form
+        return null;
+    }
+
     private void doExport(final ExportCfg c) {
         if (exportBusy()) return;
         pendingBytes = null; pendingExport = null;
@@ -2738,9 +2771,9 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
             final String leftOut = pdLeftOut(c.withLines);
             if (!leftOut.isEmpty()) {   // a field drawing must never lose shapes quietly
                 ui.dlg(this).setTitle(ui.t("Shapes a SurPad file cannot hold", "عناصر لا يقبلها ملف SurPad"))
-                    .setMessage(ui.t("A SurPad project holds points and polylines only. These will be left out: ", "مشروع SurPad يحفظ النقاط والخطوط فقط. سيتم تخطي: ")
+                    .setMessage(ui.t("A SurPad project holds points and polylines, so circles, arcs, clouds and hatch boundaries travel as polylines. These have no form there and will be left out: ", "مشروع SurPad يحفظ النقاط والخطوط، لذلك تنتقل الدوائر والأقواس والسحابات وحدود الهاتش كخطوط. وهذه لا صيغة لها فيه وسيتم تخطيها: ")
                         + leftOut
-                        + ui.t(". If you need them in the file, export DXF or DWG instead.", ". إن كنت تحتاج هذه العناصر في الملف، فصدّر بصيغة DXF أو DWG."))
+                        + ui.t(". Point names travel in the point table. If you need the rest in the file, export DXF or DWG instead.", ". أسماء النقاط تنتقل في جدول النقاط. وإن كنت تحتاج الباقي في الملف، فصدّر بصيغة DXF أو DWG."))
                     .setPositiveButton(ui.t("Continue", "متابعة"), (v, w) -> writePdExport(c))
                     .setNegativeButton(ui.t("Cancel", "إلغاء"), null)
                     .show();
